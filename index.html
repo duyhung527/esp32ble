@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161b24">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>VinFast EV Tools BLE</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=21">
+</head>
+<body>
+  <header id="appbar" class="appbar">
+    <div class="appbar-l">
+      <span id="bleDot" class="dot-conn"></span>
+      <span class="appbar-title">VinFast EV</span>
+    </div>
+    <div class="appbar-r">
+      <button id="btnBle" class="btn-sm btn-ble" type="button">Kết nối BLE</button>
+      <button id="btnDemo" class="btn-sm" type="button" title="Chế độ mô phỏng">DEMO</button>
+      <button id="themeBtn" class="btn-sm btn-ico" type="button" title="Đổi nền Sáng/Tối" aria-label="Đổi nền Sáng/Tối"><svg class="theme-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg></button>
+    </div>
+  </header>
+
+  <div class="viewport">
+    <!-- TAB 1: TRANG CHỦ -->
+    <main id="tab-home" class="tab-pane active">
+      <div class="home-grid">
+        <div class="home-col-left">
+          <div class="top-bar">
+            <div id="homeClock" class="top-clock">--:--</div>
+            <div class="top-right">
+              <div class="ind-pair"><span id="canDot" class="ind-dot err"></span><span id="canLbl" class="ind-lbl err">CAN</span></div>
+              <div class="ind-pair"><span id="bleIndDot" class="ind-dot err"></span><span id="bleIndLbl" class="ind-lbl err">BLE</span></div>
+            </div>
+          </div>
+
+          <div class="speed-block">
+            <div class="speed-row">
+              <div class="side-col">
+                <div id="segL1" class="side-seg top"></div>
+                <div class="side-seg mid"></div>
+                <div id="segL2" class="side-seg bot"></div>
+              </div>
+              <div class="speed-center">
+                <div class="speed-top-spacer" aria-hidden="true"></div>
+                <div id="valSpeed" class="speed-digits">0</div>
+                <div class="speed-badges">
+                  <span id="badgePark" class="spd-badge park" style="display:none">🅿 PARKING</span>
+                  <span id="badgeStand" class="spd-badge stand" style="display:none">⚠ CHÂN CHỐNG</span>
+                </div>
+              </div>
+              <div class="side-col">
+                <div id="segR1" class="side-seg top"></div>
+                <div class="side-seg mid"></div>
+                <div id="segR2" class="side-seg bot"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pwr-section">
+            <div class="pwr-head">
+              <span id="valCurr" class="pwr-a">0.0 A</span>
+              <span id="valPower" class="pwr-w">0 W</span>
+            </div>
+            <div class="bi-bar-row">
+              <span id="maxChgA" class="bi-limit l">0.0 A</span>
+              <div class="bi-track">
+                <div id="biFillChg" class="bi-fill chg"></div>
+                <div id="biFillDsg" class="bi-fill dsg"></div>
+                <div class="bi-center"></div>
+              </div>
+              <span id="maxDsgA" class="bi-limit r">0.0 A</span>
+            </div>
+            <div class="regen-row">
+              <span id="whIn" style="color:var(--green)">↗ 0.0 Wh</span>
+              <span id="regenPct" style="color:var(--muted)">↺ --%</span>
+              <span id="whOut" style="color:var(--amber)">0.0 Wh ↙</span>
+            </div>
+          </div>
+
+          <div class="chips-rows">
+            <div class="chips-row">
+              <span id="chKick" class="st-chip a">KICK</span>
+              <span id="chPark" class="st-chip g">PARK</span>
+              <span id="chReady" class="st-chip g">READY</span>
+              <span id="chBrake" class="st-chip r">BRAKE</span>
+            </div>
+            <div class="chips-row">
+              <span id="chRev" class="st-chip a">REV</span>
+              <span id="chCruise" class="st-chip c">CRUISE</span>
+              <span id="chChg" class="st-chip b">CHG</span>
+              <span id="chBms" class="st-chip g">BMS</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-col-right">
+          <section class="card">
+            <div class="energy-grid">
+              <div class="en-col l">
+                <div class="en-lbl">TRIP</div>
+                <div id="valTrip" class="en-val">-- km</div>
+              </div>
+              <div class="en-col c">
+                <div class="en-lbl">ENERGY</div>
+                <div id="valWhKm" class="en-val">-- Wh/km</div>
+              </div>
+              <div class="en-col r">
+                <div class="en-lbl">ODO</div>
+                <div id="valOdo" class="en-val">-- km</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="ctl-row">
+              <div class="ctl-metric">
+                <div class="ctl-ico" style="background:rgba(245,158,11,0.18);color:var(--amber)">A</div>
+                <div><div class="ctl-lbl">I-PHA</div><div id="valIPha" class="ctl-v">-- A</div></div>
+              </div>
+              <div class="ctl-metric">
+                <div class="ctl-ico" style="background:rgba(6,182,212,0.18);color:var(--cyan)">V</div>
+                <div><div class="ctl-lbl">V-CTL</div><div id="valVCtl" class="ctl-v">-- V</div></div>
+              </div>
+              <div class="ctl-bars">
+                <div>
+                  <div class="ctl-bar-top"><span>GA</span><span id="txtGa">0%</span></div>
+                  <div class="ctl-bar"><i id="barGa" style="background:var(--green)"></i></div>
+                </div>
+                <div>
+                  <div class="ctl-bar-top"><span>PHANH</span><span id="txtBrake">0%</span></div>
+                  <div class="ctl-bar"><i id="barBrake" style="background:var(--red)"></i></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card bottom-card">
+            <div class="temp-col">
+              <div class="temp-row">
+                <span class="temp-badge" style="background:rgba(239,68,68,0.2);color:var(--red)">ECU</span>
+                <span id="valEcuTemp" class="temp-val">--°C</span>
+              </div>
+              <div class="temp-row">
+                <span class="temp-badge" style="background:rgba(6,182,212,0.2);color:var(--cyan)">M</span>
+                <span id="valMotorTemp" class="temp-val">--°C</span>
+              </div>
+              <div class="temp-row">
+                <span class="temp-badge" style="background:rgba(148,163,184,0.2);color:var(--muted)">BAT</span>
+                <span id="valBatTemp" class="temp-val">--°C</span>
+              </div>
+            </div>
+
+            <div class="gear-col">
+              <div id="gearBox" class="gear-box na">N/A</div>
+            </div>
+
+            <div class="bat-col">
+              <div class="bat-wrap">
+                <span class="bat-tag">Pin</span>
+                <div class="bat-shell">
+                  <div id="batTip" class="bat-tip"></div>
+                  <div id="batBox" class="bat-box">
+                    <div id="batFill" class="bat-fill"></div>
+                    <div id="batPct" class="bat-pct">--%</div>
+                    <div id="batVolt" class="bat-v">--V</div>
+                  </div>
+                </div>
+              </div>
+              <div id="rangeKm" class="bat-range">-- km</div>
+              <div id="rangeWhKm" class="bat-whkm">-- Wh/km</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- TAB 2: PIN -->
+    <main id="tab-device" class="tab-pane tab-scroll">
+      <div class="scroll-inner">
+        <div class="bms-bar">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span id="bmsDot" class="dot-conn"></span>
+            <strong style="font-size:16px">VinFast LFP BMS</strong>
+          </div>
+          <span id="fetBadges" class="fet-badges"></span>
+        </div>
+
+        <section class="card">
+          <div class="bms-big-row">
+            <div>
+              <div id="dVolt" class="bms-big-v">- V</div>
+              <div class="bms-big-lbl">ĐIỆN ÁP</div>
+            </div>
+            <div>
+              <div id="dCurr" class="bms-big-v">- A</div>
+              <div class="bms-big-lbl">DÒNG ĐIỆN</div>
+            </div>
+          </div>
+          <div class="bms-prog"><div id="dSocBar" class="bms-prog-fill"></div></div>
+          <div class="bms-kv-row">
+            <span>SOH: <b id="dSoh">- %</b></span>
+            <span>SOC: <b id="dSoc">- %</b></span>
+          </div>
+          <div class="bms-kv-row">
+            <span>Cycles: <b id="dCyc">-</b></span>
+            <span>Remain: <b id="dRem">- / - Ah</b></span>
+          </div>
+        </section>
+
+        <div class="two-cards">
+          <section class="card" style="margin-bottom:0">
+            <div class="sub-title">Điện áp</div>
+            <div class="mini-kv"><span>Avg:</span><b id="dAvg">- V</b></div>
+            <div class="mini-kv"><span>Max:</span><b id="dMax">- V</b></div>
+            <div class="mini-kv"><span>Min:</span><b id="dMin">- V</b></div>
+            <div class="mini-kv"><span>Dif:</span><b id="dDif">- V</b></div>
+          </section>
+          <section class="card" style="margin-bottom:0">
+            <div class="sub-title">Nhiệt độ</div>
+            <div class="mini-kv"><span>T1:</span><b id="dT1">- °C</b></div>
+            <div class="mini-kv"><span>T2:</span><b id="dT2">- °C</b></div>
+            <div class="mini-kv"><span>T3:</span><b id="dT3">- °C</b></div>
+            <div class="mini-kv"><span>T4:</span><b id="dT4">- °C</b></div>
+          </section>
+        </div>
+
+        <section id="cellsCard" class="card" style="display:none;margin-top:10px">
+          <div class="sub-title">Điện áp từng cell <small id="dCellCount" style="color:var(--muted)">(0 cell)</small></div>
+          <div id="cellsGrid" class="cells-3col"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 3: ĐỒNG HỒ -->
+    <main id="tab-clock" class="tab-pane tab-scroll">
+      <div class="scroll-inner">
+        <section class="card">
+          <div class="sub-title">Đồng hồ VinFast</div>
+          <div class="kv-list">
+            <span class="kv-k">Trạng thái BLE</span><span id="cBle" class="kv-v">Chưa kết nối ESP32</span>
+            <span class="kv-k">Giờ điện thoại</span><span id="cSync" class="kv-v">Chưa đồng bộ</span>
+            <span class="kv-k">Giờ trên ESP32</span><span id="cTime" class="kv-v">--:--:--</span>
+            <span class="kv-k">Phát giờ CAN</span><span id="cSending" class="kv-v">OFF</span>
+            <span class="kv-k">Khung CAN có ACK</span><span id="cFrames" class="kv-v">0</span>
+          </div>
+          <div id="cMessage" class="msg-box" role="status">Bấm "Kết nối BLE" ở góc trên để bắt đầu</div>
+        </section>
+
+        <section class="card">
+          <label style="display:block;font-size:13px;font-weight:700;color:var(--muted)">
+            Đồng bộ thời gian
+            <select id="cEncoding" class="sel">
+              <option value="local">Giờ địa phương</option>
+              <option value="utc">UTC</option>
+            </select>
+          </label>
+          <div class="btn-row full">
+            <button id="btnSync" class="btn" type="button" disabled>Lấy giờ điện thoại</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnOn" class="btn primary" type="button" disabled>Bật phát CAN</button>
+            <button id="btnOff" class="btn danger" type="button" disabled>Tắt phát CAN</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <nav id="bottomNav" class="bottom-nav">
+    <button class="nav-btn active" data-tab="home" type="button">
+      <svg class="nav-ico" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>Trang chủ</span>
+    </button>
+    <button class="nav-btn" data-tab="device" type="button">
+      <svg class="nav-ico" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 11v2M10 11v2M14 11v2"/></svg>
+      <span>Pin</span>
+    </button>
+    <button class="nav-btn" data-tab="clock" type="button">
+      <svg class="nav-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>Đồng hồ</span>
+    </button>
+  </nav>
+
+  <script src="./app.js?v=21"></script>
+</body>
+</html>
