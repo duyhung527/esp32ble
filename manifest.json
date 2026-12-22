@@ -3,6 +3,7 @@
   "short_name": "VinFast BLE",
   "description": "Bảng đồng hồ và giám sát pin VinFast Feliz LFP qua Bluetooth BLE",
   "start_url": "./",
+  "orientation": "portrait-primary",
   "display": "standalone",
   "background_color": "#0f131a",
   "theme_color": "#161b24",

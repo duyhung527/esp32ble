@@ -13,21 +13,20 @@ const BLE_DATA_STALE_MS = 3000;
 const BLE_SETUP_TIMEOUT_MS = 10000;
 const CLOCK_WRITE_TIMEOUT_MS = 4000;
 const CLOCK_REPLY_TIMEOUT_MS = 1200;
-const CLOCK_ACTION = { off: 3, sync: 5, on: 6, vietnam: 7, utc: 8 };
+const CLOCK_ACTION = { off: 3, sync: 5, on: 6 };
 const VN_OFFSET_SEC = 7 * 3600;
-const RTC_STATES = ['Đang đọc…', 'Giờ hợp lệ', 'Không kết nối', 'Cần đặt lại giờ', 'Lỗi ghi hoặc xác minh'];
+const RTC_STATES = ['Đang đọc giờ', 'Giờ hợp lệ', 'Không kết nối được', 'Cần đặt lại giờ', 'Lỗi ghi hoặc kiểm tra giờ'];
 const CAN_FAULTS = [
-  'CAN chưa sẵn sàng', 'Lỗi truyền, chờ thử lại', 'Đã hết lượt thử lại',
-  'Bus-Off, đã dừng phát', 'Không mở được chế độ phát', 'Không gửi được khung CAN'
+  'CAN chưa sẵn sàng', 'Lỗi truyền CAN. Đang chờ thử lại', 'Đã dừng phát sau nhiều lần thử',
+  'CAN ở trạng thái Bus-Off. Đã dừng phát', 'Không bật được chế độ phát CAN', 'Không gửi được khung CAN'
 ];
 const CLOCK_REPLY_MESSAGES = [
   'Đã thực hiện lệnh',
   'Giờ điện thoại không hợp lệ',
-  'Hãy đồng bộ giờ điện thoại trước',
-  'CAN chưa sẵn sàng hoặc đã lỗi',
-  'ESP32 đã nhận giờ. Không xác nhận được giờ trên RTC, hãy kiểm tra lại trước khi tắt khóa.',
-  'Không lưu được cài đặt. Hãy kiểm tra lại trước khi tắt khóa.',
-  'Hãy cập nhật web lên v23'
+  'Hãy đồng bộ giờ từ điện thoại trước',
+  'CAN chưa sẵn sàng. Hãy thử lại sau',
+  'ESP32 đã nhận giờ. Chưa xác nhận được giờ trên RTC',
+  'Không lưu được cài đặt. Hãy thử lại'
 ];
 
 const byId = (id) => document.getElementById(id);
@@ -80,7 +79,38 @@ document.addEventListener('visibilitychange', () => {
 let demoTimer = null;
 let demoTick = 0;
 
-// --- THEME & FULLSCREEN ---
+// --- PORTRAIT ---
+// Some mobile browsers allow the native lock only in fullscreen or installed apps.
+function updatePortraitFallback() {
+  const landscape = screen.orientation?.type?.startsWith('landscape') ??
+    (Math.abs(window.orientation) === 90);
+  const rotate = navigator.maxTouchPoints > 0 && landscape && innerWidth > innerHeight;
+  document.body.classList.toggle('portrait-fallback', rotate);
+  if (rotate) {
+    const angle = screen.orientation?.angle ?? window.orientation;
+    document.body.style.setProperty('--portrait-angle', angle === 270 || angle === -90 ? '90deg' : '-90deg');
+  } else {
+    document.body.style.removeProperty('--portrait-angle');
+  }
+}
+
+async function lockPortrait() {
+  if (document.hidden || !navigator.maxTouchPoints) return;
+  updatePortraitFallback();
+  try {
+    await screen.orientation?.lock?.('portrait-primary');
+  } catch (_) {
+    // The CSS fallback stays active while the physical display is sideways.
+  }
+}
+
+window.addEventListener('pageshow', lockPortrait);
+window.addEventListener('resize', updatePortraitFallback);
+screen.orientation?.addEventListener?.('change', updatePortraitFallback);
+document.addEventListener('fullscreenchange', lockPortrait);
+document.addEventListener('visibilitychange', lockPortrait);
+
+// --- THEME ---
 const ICON_SUN = '<svg class="theme-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>';
 const ICON_MOON = '<svg class="theme-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>';
 
@@ -186,9 +216,8 @@ function parseTelemetryPacket(dataView) {
     whIn: dataView.getUint32(31, true) / 10,
     whOut: dataView.getUint32(35, true) / 10,
     clock: {
-      v23: bit(flags2, 7),
+      rtcSupported: bit(flags2, 7),
       phone: bit(flags2, 6),
-      canUtc: bit(flags2, 5),
       autoOn: bit(flags2, 4),
       synced: bit(cFlags, 0),
       enabled: bit(cFlags, 1),
@@ -344,24 +373,19 @@ function renderHomeAndClock(d, online, stale = false) {
 
 function renderClock(clock, stale = false) {
   const cl = clock || {};
-  const details = demoTimer ? { rtc: 1, fails: 0 } : bleSession?.details;
+  const details = demoTimer ? { rtc: 1 } : bleSession?.details;
   const available = clock && !stale;
-  const modern = available && cl.v23;
-  byId('cBle').textContent = demoTimer ? 'Chế độ Demo' : (bleConnected ? `Đã kết nối (${bleSession?.device.name || 'ESP32'})` : 'Chưa kết nối ESP32');
-  byId('cRtc').textContent = modern ? RTC_STATES[details?.rtc] || 'Đang nhận…' : '—';
-  byId('cSync').textContent = !modern ? '—' : !cl.synced ? 'Chưa có giờ' :
-    !cl.phone ? 'DS3231' : details && details.rtc !== 1 ? 'Điện thoại (tạm)' : 'Điện thoại';
-  byId('cTime').textContent = fmtClock(modern && cl.nowSec ? cl.nowSec + (cl.canUtc ? VN_OFFSET_SEC : 0) : 0);
-  byId('cCanTime').textContent = modern && cl.nowSec ? fmtClock(cl.nowSec).slice(0, 8) + (cl.canUtc ? ' UTC' : ' UTC+7') : '—';
-  byId('cAuto').textContent = !modern ? '—' : details?.saveError ? 'Lỗi lưu cài đặt' : cl.autoOn ? 'Bật' : 'Tắt';
-  byId('cSending').textContent = !available ? '—' : cl.stopping ? 'Đang tắt…' :
-    cl.sending ? 'Đang phát' : !cl.ready ? 'CAN chưa sẵn sàng' : cl.waiting ? 'Chờ MCU' :
-    cl.fault ? (cl.enabled ? 'Chờ thử lại' : 'Dừng do lỗi') : cl.enabled && !cl.synced ? 'Chờ đồng bộ giờ' : 'Tắt';
+  const hasRtc = available && cl.rtcSupported;
+  byId('cRtc').textContent = hasRtc ? RTC_STATES[details?.rtc] || 'Đang nhận dữ liệu' : '—';
+  byId('cSync').textContent = !hasRtc ? '—' : !cl.synced ? 'Chưa có giờ' :
+    !cl.phone ? 'DS3231' : details && details.rtc !== 1 ? 'Điện thoại (tạm thời)' : 'Điện thoại';
+  // Firmware sends the same UTC+7 seconds used for the CAN frame.
+  byId('cTime').textContent = fmtClock(hasRtc ? cl.nowSec : 0);
+  byId('cAuto').textContent = !hasRtc ? '—' : details?.saveError ? 'Lỗi lưu cài đặt' : cl.autoOn ? 'Bật' : 'Tắt';
+  byId('cSending').textContent = !available ? '—' : cl.stopping ? 'Đang tắt' :
+    cl.sending ? 'Đang phát' : !cl.ready ? 'CAN chưa sẵn sàng' : cl.waiting ? 'Chờ tín hiệu từ xe' :
+    cl.fault ? (cl.enabled ? 'Chờ thử lại' : 'Đã dừng do lỗi') : cl.enabled && !cl.synced ? 'Chờ đồng bộ giờ' : 'Tắt';
   byId('cFrames').textContent = available ? String(cl.frames || 0) : '—';
-  byId('cFails').textContent = modern && details ? String(details.fails) : '—';
-  if (!pendingClockCommand && !bleSession?.clockControlUncertain) {
-    byId('cEncoding').value = modern && cl.canUtc ? 'utc' : 'local';
-  }
   updateClockButtons();
 }
 
@@ -369,19 +393,17 @@ function canSendClockCommand(action) {
   const session = bleSession;
   if (!bleConnected || !session?.device.gatt?.connected || demoTimer || pendingClockCommand) return false;
 
-
   const cl = session.clock;
   const fresh = cl && !session.clockControlUncertain && performance.now() - session.telemetryAt < BLE_DATA_STALE_MS;
   if (action === CLOCK_ACTION.off) {
     return !fresh || ((cl.enabled || cl.autoOn || cl.sending || cl.waiting || session.details?.saveError) && !cl.stopping);
   }
-  if (!fresh || !cl.v23 || cl.stopping) return false;
+  if (!fresh || !cl.rtcSupported || cl.stopping) return false;
   if (action === CLOCK_ACTION.on) return cl.synced && cl.ready && !cl.enabled && !cl.sending;
-  return true;
+  return action === CLOCK_ACTION.sync;
 }
 
 function updateClockButtons() {
-  byId('cEncoding').disabled = !canSendClockCommand(CLOCK_ACTION.vietnam);
   byId('btnSync').disabled = !canSendClockCommand(CLOCK_ACTION.sync);
   byId('btnOn').disabled = !canSendClockCommand(CLOCK_ACTION.on);
   byId('btnOff').disabled = !canSendClockCommand(CLOCK_ACTION.off);
@@ -497,7 +519,7 @@ function setBleUiState(state) {
   btn.disabled = state === 'connecting';
   btn.classList.toggle('connected', state === 'connected');
   btn.classList.toggle('connecting', state === 'connecting');
-  btn.textContent = state === 'connected' ? 'Ngắt BLE' : state === 'connecting' ? 'Đang nối…' : 'Kết nối BLE';
+  btn.textContent = state === 'connected' ? 'Ngắt BLE' : state === 'connecting' ? 'Đang nối' : 'Kết nối BLE';
 }
 
 function clearClockCommand() {
@@ -505,22 +527,25 @@ function clearClockCommand() {
   pendingClockCommand = null;
 }
 
-function clockMessageWithFault(session, message) {
-  const cl = session.clock;
-  if (!cl) return message;
-  if (!cl.v23) return 'Hãy cập nhật firmware ESP32 lên v23 để dùng DS3231.';
-  if (cl.fault) {
-    const fault = session.details?.fault;
-    const reason = cl.waiting ? 'Đang chờ MCU để thử lại' : CAN_FAULTS[fault] || 'Lỗi CAN';
-    return message + ' · ' + reason;
-  }
-  if (!cl.synced && session.details?.rtc > 1) return message + ' · Hãy đồng bộ giờ từ điện thoại.';
-  return message;
+const initialClockMessage = byId('cMessage').textContent;
+
+function setClockMessage(text) {
+  // Native BLE errors may include trailing punctuation.
+  const message = String(text).trim().replace(/[.。…]+$/u, '') || initialClockMessage;
+  if (byId('cMessage').textContent !== message) byId('cMessage').textContent = message;
 }
 
 function renderClockMessage(session) {
-  const pending = pendingClockCommand;
-  byId('cMessage').textContent = pending ? pending.message : clockMessageWithFault(session, session.clockMessage);
+  const cl = session.clock;
+  if (pendingClockCommand) return setClockMessage(pendingClockCommand.message);
+  if (session.telemetryStale) return setClockMessage('Chưa nhận được dữ liệu từ ESP32');
+  if (cl?.fault) {
+    return setClockMessage(cl.waiting ? 'Chờ tín hiệu từ xe để thử lại' : CAN_FAULTS[session.details?.fault] || 'Lỗi CAN');
+  }
+  if (cl && !cl.synced && session.details?.rtc > 1) {
+    return setClockMessage('Chưa có giờ hợp lệ. Hãy đồng bộ giờ từ điện thoại');
+  }
+  setClockMessage(session.clockMessage);
 }
 
 function disconnectGatt(device) {
@@ -547,7 +572,7 @@ function endBleSession(session, message) {
   if (!demoTimer) {
     renderHomeAndClock({}, false);
     renderBms(null);
-    if (message) byId('cMessage').textContent = message;
+    if (message) setClockMessage(message);
   }
 }
 
@@ -562,7 +587,8 @@ async function subscribeToBlePackets(session, service, uuid, payloadLength, onPa
   assertBleSetupActive(session);
   const assemble = createBlePacketAssembler(payloadLength);
   const onValue = ({ target }) => {
-    if (bleSession !== session || !bleConnected) return;
+    // Clock status can arrive during startNotifications(), before setup resolves.
+    if (bleSession !== session || (!bleConnected && uuid !== CHAR_CLOCK_REPLY_UUID)) return;
     const packet = assemble(target.value);
     if (packet) onPacket(packet);
   };
@@ -575,7 +601,7 @@ async function subscribeToBlePackets(session, service, uuid, payloadLength, onPa
 function receiveTelemetry(session, packet) {
   const parsed = parseTelemetryPacket(packet);
   if (!parsed) return;
-  const faultChanged = !session.clock || parsed.clock.v23 !== session.clock.v23 || parsed.clock.fault !== session.clock.fault ||
+  const faultChanged = session.telemetryStale || !session.clock || parsed.clock.rtcSupported !== session.clock.rtcSupported || parsed.clock.fault !== session.clock.fault ||
     parsed.clock.waiting !== session.clock.waiting || parsed.clock.synced !== session.clock.synced;
   session.clock = parsed.clock;
   session.clockControlUncertain = false;
@@ -598,6 +624,7 @@ function expireBleData() {
   if (!bleSession.telemetryStale && now - bleSession.telemetryAt >= BLE_DATA_STALE_MS) {
     bleSession.telemetryStale = true;
     renderHomeAndClock({}, true, true);
+    renderClockMessage(bleSession);
   }
   if (bleSession.bmsAt !== null && now - bleSession.bmsAt >= BLE_DATA_STALE_MS) {
     bleSession.bmsAt = null;
@@ -616,10 +643,10 @@ function receiveClockReply(session, packet) {
   const result = packet.getUint8(4);
   if (result === 0xff) {
     session.details = {
-      rtc: packet.getUint8(0), fails: packet.getUint8(1), fault: packet.getUint8(2),
+      rtc: packet.getUint8(0), fault: packet.getUint8(2),
       saveError: Boolean(packet.getUint8(3) & 0x80)
     };
-    if (!session.telemetryStale) {
+    if (bleConnected && !session.telemetryStale) {
       renderClock(session.clock);
       renderClockMessage(session);
     }
@@ -628,13 +655,12 @@ function receiveClockReply(session, packet) {
   const request = pendingClockCommand;
   let message = CLOCK_REPLY_MESSAGES[result];
   if (result === 0 && request) {
-    if (request.action === CLOCK_ACTION.sync) message = 'Đã cập nhật ESP32 và kiểm tra lại giờ DS3231.';
-    else if (request.action === CLOCK_ACTION.off) message = 'Đã tắt phát và lưu lựa chọn.';
-    else if (request.action === CLOCK_ACTION.on) message = 'Đã bật tự phát khi có dữ liệu MCU.';
-    else message = 'Đã lưu múi giờ gửi lên xe.';
+    if (request.action === CLOCK_ACTION.sync) message = 'Đã đồng bộ giờ cho ESP32 và RTC';
+    else if (request.action === CLOCK_ACTION.off) message = 'Đã tắt phát giờ CAN và lưu cài đặt';
+    else if (request.action === CLOCK_ACTION.on) message = 'Đã bật tự động phát giờ khi có tín hiệu từ xe';
   }
   if (result === 5 && request?.action === CLOCK_ACTION.off) {
-    message = 'Đã tắt cho lần này. Lỗi lưu, xe có thể phát lại ở lần bật khóa sau.';
+    message = 'Đã tắt phát giờ nhưng chưa lưu được cài đặt. ESP32 có thể phát lại khi bật khóa';
   }
   if (!message || !request || request.reply || packet.getUint32(0, true) !== request.id) return;
 
@@ -672,15 +698,16 @@ async function connectBle() {
     return;
   }
   if (!('bluetooth' in navigator)) {
-    byId('cMessage').textContent = 'Trình duyệt này không hỗ trợ Web Bluetooth. Hãy dùng Chrome trên Android hoặc app Bluefy/WebBLE trên iPhone.';
-    alert('Trình duyệt không hỗ trợ Web Bluetooth.\n- Android: dùng Chrome.\n- iOS (iPhone): dùng app Bluefy hoặc WebBLE.');
+    const message = 'Trình duyệt chưa hỗ trợ Web Bluetooth. Hãy dùng Chrome trên Android hoặc Bluefy hay WebBLE trên iPhone';
+    setClockMessage(message);
+    alert(message);
     return;
   }
   if (demoTimer) toggleDemo(false);
 
   bleConnecting = true;
   setBleUiState('connecting');
-  byId('cMessage').textContent = 'Đang tìm thiết bị BLE…';
+  setClockMessage('Đang tìm thiết bị BLE');
   let session;
   let setupTimeout;
   let failSetup;
@@ -695,7 +722,7 @@ async function connectBle() {
       gattReady: false,
       clock: null,
       clockControlUncertain: false,
-      clockMessage: 'Đã kết nối BLE thành công',
+      clockMessage: 'Đã kết nối BLE',
       bmsAt: null,
       telemetryStale: false,
       onDisconnect: () => {
@@ -708,7 +735,7 @@ async function connectBle() {
     bleSession = session;
     const setupDeadline = new Promise((_, reject) => {
       failSetup = reject;
-      setupTimeout = setTimeout(() => reject(new Error('Hết thời gian thiết lập kết nối BLE. Hãy thử kết nối lại.')),
+      setupTimeout = setTimeout(() => reject(new Error('Hết thời gian thiết lập kết nối BLE. Hãy thử kết nối lại')),
         BLE_SETUP_TIMEOUT_MS);
     });
     device.addEventListener('gattserverdisconnected', session.onDisconnect);
@@ -724,9 +751,9 @@ async function connectBle() {
   } catch (err) {
     endBleSession(session);
     setBleUiState('idle');
-    byId('cMessage').textContent = !session && err?.name === 'NotFoundError'
+    setClockMessage(!session && err?.name === 'NotFoundError'
       ? 'Đã hủy chọn thiết bị BLE'
-      : 'Lỗi BLE: ' + (err?.message || err);
+      : 'Lỗi BLE: ' + (err?.message || err));
   } finally {
     clearTimeout(setupTimeout);
     failSetup = null;
@@ -758,9 +785,9 @@ async function sendClockCommand(action, pendingMsg, seconds) {
   request.timeout = setTimeout(() => {
     if (pendingClockCommand !== request) return;
     const message = request.reply
-      ? request.reply + ' · Thao tác ghi BLE bị treo. Hãy kết nối lại.'
-      : 'Hết thời gian gửi lệnh BLE. Hãy kết nối lại và kiểm tra trạng thái ESP32.';
-    endBleSession(session, clockMessageWithFault(session, message));
+      ? 'ESP32 đã phản hồi nhưng thao tác ghi BLE chưa hoàn tất. Hãy kết nối lại'
+      : 'Hết thời gian gửi lệnh BLE. Hãy kết nối lại và kiểm tra trạng thái ESP32';
+    endBleSession(session, message);
   }, CLOCK_WRITE_TIMEOUT_MS);
 
   try {
@@ -779,7 +806,7 @@ async function sendClockCommand(action, pendingMsg, seconds) {
     request.timeout = setTimeout(() => {
       if (pendingClockCommand !== request) return;
       if (action !== CLOCK_ACTION.sync) session.clockControlUncertain = true;
-      finishClockCommand(session, 'Chưa nhận được xác nhận từ ESP32. Hãy kiểm tra trạng thái trước khi gửi lại.');
+      finishClockCommand(session, 'Chưa nhận được xác nhận từ ESP32. Hãy kiểm tra trạng thái trước khi gửi lại');
     }, CLOCK_REPLY_TIMEOUT_MS);
   } catch (err) {
     if (pendingClockCommand !== request) return;
@@ -787,15 +814,11 @@ async function sendClockCommand(action, pendingMsg, seconds) {
   }
 }
 
-byId('cEncoding').onchange = (event) => {
-  const action = event.target.value === 'utc' ? CLOCK_ACTION.utc : CLOCK_ACTION.vietnam;
-  sendClockCommand(action, 'Đang lưu múi giờ CAN…');
-};
 byId('btnSync').onclick = () => {
-  sendClockCommand(CLOCK_ACTION.sync, 'Đang đồng bộ ESP32 và DS3231…', Math.floor(Date.now() / 1000));
+  sendClockCommand(CLOCK_ACTION.sync, 'Đang đồng bộ giờ cho ESP32 và RTC', Math.floor(Date.now() / 1000));
 };
-byId('btnOn').onclick = () => sendClockCommand(CLOCK_ACTION.on, 'Đang bật phát giờ CAN…');
-byId('btnOff').onclick = () => sendClockCommand(CLOCK_ACTION.off, 'Đang tắt phát giờ CAN…');
+byId('btnOn').onclick = () => sendClockCommand(CLOCK_ACTION.on, 'Đang bật phát giờ CAN');
+byId('btnOff').onclick = () => sendClockCommand(CLOCK_ACTION.off, 'Đang tắt phát giờ CAN');
 
 // --- DEMO MODE ---
 function runDemoFrame() {
@@ -862,7 +885,7 @@ function runDemoFrame() {
     whIn: 24.8,
     whOut: 378.2,
     clock: {
-      v23: true, autoOn: true, canUtc: false, phone: false,
+      rtcSupported: true, autoOn: true, phone: false,
       synced: true,
       enabled: true,
       sending: true,
@@ -896,6 +919,7 @@ function toggleDemo(force) {
   const enable = force !== undefined ? force : !demoTimer;
   if (enable) {
     if (bleSession) endBleSession(bleSession);
+    setClockMessage('Đang hiển thị dữ liệu mô phỏng');
     byId('btnDemo').classList.add('active');
     demoTimer = setInterval(runDemoFrame, 300);
     runDemoFrame();
@@ -904,6 +928,7 @@ function toggleDemo(force) {
     demoTimer = null;
     byId('btnDemo').classList.remove('active');
     if (!bleConnected) {
+      setClockMessage(initialClockMessage);
       renderHomeAndClock({}, false);
       renderBms(null);
     }

@@ -683,33 +683,18 @@ button {
 .bat-range { font-size: 12px; font-weight: 800; margin-top: 2px; }
 .bat-whkm { font-size: 10px; color: var(--muted); font-weight: 700; }
 
-/* LANDSCAPE MODE (Gắn ngang điện thoại trên ghi-đông) */
-@media (orientation: landscape) and (max-height: 580px) {
-  .home-grid {
-    max-width: 960px;
-    height: auto;
-    display: grid;
-    grid-template-columns: 1.05fr 1fr;
-    align-items: center;
-    gap: 10px 14px;
-    padding: 6px 14px;
-  }
-
-  .home-col-left {
-    flex: none;
-  }
-
-  .speed-block {
-    flex: none;
-    height: clamp(96px, 32dvh, 144px);
-  }
-
-  .speed-digits {
-    font-size: clamp(3.4rem, 74cqh, 5.6rem);
-  }
-
-  .home-col-right {
-    justify-content: center;
+/* Keep a portrait viewport on phones when the browser declines orientation.lock(). */
+@media (orientation: landscape) {
+  body.portrait-fallback {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    height: 100dvw;
+    transform: translate(-50%, -50%) rotate(var(--portrait-angle));
+    transform-origin: center;
   }
 }
 
@@ -806,8 +791,6 @@ button {
 /* TAB 3: ĐỒNG HỒ */
 #tab-clock .kv-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
 #tab-clock .kv-v { overflow-wrap: anywhere; }
-#tab-clock .clock-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
-#tab-clock .sel:disabled { opacity: .65; }
 .kv-list { display: grid; grid-template-columns: 1fr auto; gap: 11px 12px; align-items: center; }
 .kv-k { color: var(--muted); font-size: 14px; }
 .kv-v { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
@@ -828,24 +811,6 @@ button.btn {
 button.btn.primary { background: var(--teal); color: var(--on-primary); border-color: var(--teal); }
 button.btn.danger { background: rgba(239, 68, 68, 0.16); color: var(--red); border-color: rgba(239, 68, 68, 0.45); }
 button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-select.sel {
-  width: 100%;
-  font: inherit;
-  font-weight: 600;
-  padding: 11px 38px 11px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background-color: var(--card-2);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 13px center;
-  background-size: 15px 15px;
-  -webkit-appearance: none;
-  appearance: none;
-  color: var(--text);
-  margin-top: 10px;
-}
 
 .msg-box {
   margin-top: 12px;
