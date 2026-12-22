@@ -8,7 +8,7 @@
   <title>VinFast EV Tools BLE</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=21">
+  <link rel="stylesheet" href="./style.css?v=23">
 </head>
 <body>
   <header id="appbar" class="appbar">
@@ -241,29 +241,34 @@
           <div class="sub-title">Đồng hồ VinFast</div>
           <div class="kv-list">
             <span class="kv-k">Trạng thái BLE</span><span id="cBle" class="kv-v">Chưa kết nối ESP32</span>
-            <span class="kv-k">Giờ điện thoại</span><span id="cSync" class="kv-v">Chưa đồng bộ</span>
-            <span class="kv-k">Giờ trên ESP32</span><span id="cTime" class="kv-v">--:--:--</span>
-            <span class="kv-k">Phát giờ CAN</span><span id="cSending" class="kv-v">OFF</span>
-            <span class="kv-k">Khung CAN có ACK</span><span id="cFrames" class="kv-v">0</span>
+            <span class="kv-k">RTC DS3231</span><span id="cRtc" class="kv-v">—</span>
+            <span class="kv-k">Nguồn giờ</span><span id="cSync" class="kv-v">—</span>
+            <span class="kv-k">Giờ Việt Nam</span><span id="cTime" class="kv-v">--:--:--</span>
+            <span class="kv-k">Giờ gửi lên xe</span><span id="cCanTime" class="kv-v">—</span>
+            <span class="kv-k">Tự phát khi bật khóa</span><span id="cAuto" class="kv-v">—</span>
+            <span class="kv-k">Phát giờ CAN</span><span id="cSending" class="kv-v">—</span>
+            <span class="kv-k">Khung CAN có ACK</span><span id="cFrames" class="kv-v">—</span>
+            <span class="kv-k">Lỗi TX liên tiếp</span><span id="cFails" class="kv-v">—</span>
           </div>
           <div id="cMessage" class="msg-box" role="status">Bấm "Kết nối BLE" ở góc trên để bắt đầu</div>
         </section>
 
         <section class="card">
           <label style="display:block;font-size:13px;font-weight:700;color:var(--muted)">
-            Đồng bộ thời gian
-            <select id="cEncoding" class="sel">
-              <option value="local">Giờ địa phương</option>
+            Múi giờ gửi lên xe
+            <select id="cEncoding" class="sel" disabled>
+              <option value="local">Việt Nam (UTC+7)</option>
               <option value="utc">UTC</option>
             </select>
           </label>
           <div class="btn-row full">
-            <button id="btnSync" class="btn" type="button" disabled>Lấy giờ điện thoại</button>
+            <button id="btnSync" class="btn" type="button" disabled>Đồng bộ giờ từ điện thoại</button>
           </div>
           <div class="btn-row">
             <button id="btnOn" class="btn primary" type="button" disabled>Bật phát CAN</button>
             <button id="btnOff" class="btn danger" type="button" disabled>Tắt phát CAN</button>
           </div>
+          <p class="clock-note">ESP32 ghi nhớ múi giờ và lựa chọn bật/tắt qua các lần mở khóa. DS3231 luôn lưu giờ UTC.</p>
         </section>
       </div>
     </main>
@@ -284,6 +289,6 @@
     </button>
   </nav>
 
-  <script src="./app.js?v=21"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>

@@ -804,6 +804,10 @@ button {
 .c-pill.min { background: rgba(239, 68, 68, 0.22); color: var(--red); }
 
 /* TAB 3: ĐỒNG HỒ */
+#tab-clock .kv-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+#tab-clock .kv-v { overflow-wrap: anywhere; }
+#tab-clock .clock-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+#tab-clock .sel:disabled { opacity: .65; }
 .kv-list { display: grid; grid-template-columns: 1fr auto; gap: 11px 12px; align-items: center; }
 .kv-k { color: var(--muted); font-size: 14px; }
 .kv-v { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
